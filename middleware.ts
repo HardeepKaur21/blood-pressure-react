@@ -7,6 +7,9 @@ export const config = {
 };
 
 export default function middleware(request: Request) {
+  const incoming = new URL(request.url);
+  if (incoming.origin === stableURL) return next();
+
   const cookies = request.headers.get("cookie") || "";
 
   const existingGroup = cookies
@@ -26,17 +29,23 @@ export default function middleware(request: Request) {
   let response: Response;
 
   if (group === "stable") {
-    const destination = new URL(request.url);
-    destination.hostname = new URL(stableURL).hostname;
-
-    response = rewrite(destination);
+    const destination = new URL(stableURL);
+    destination.pathname = incoming.pathname;
+    destination.search = incoming.search;
+    // Keep preview credentials and assignment cookies on the preview host.
+    const upstreamHeaders = new Headers();
+    for (const name of ["accept", "accept-language"]) {
+      const value = request.headers.get(name);
+      if (value) upstreamHeaders.set(name, value);
+    }
+    response = rewrite(destination, { request: { headers: upstreamHeaders } });
   } else {
     response = next();
   }
 
   response.headers.set("x-canary-group", group);
 
-  if (new URL(request.url).pathname === "/") {
+  if (incoming.pathname === "/") {
     response.headers.append(
       "Set-Cookie",
       `canary_group=${group}; Path=/; Max-Age=3600; SameSite=Lax; Secure`,

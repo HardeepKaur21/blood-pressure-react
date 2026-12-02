@@ -1,0 +1,89 @@
+name: Canary Preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/canary'
+    runs-on: ubuntu-latest
+    environment: canary
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - name: Confirm production is a clean stable target
+        run: |
+          node --input-type=module <<'JS'
+          for (const group of ["", "stable", "canary"]) {
+            const url = new URL("https://blood-pressure-react.vercel.app/");
+            url.searchParams.set("canary-preflight", process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT + "-" + group);
+            const headers = { "cache-control": "no-cache" };
+            if (group) headers.cookie = "canary_group=" + group;
+            const response = await fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(15000) });
+            const setsCanaryCookie = response.headers.getSetCookie().some((cookie) => cookie.startsWith("canary_group="));
+            if (!response.ok || response.headers.has("x-canary-group") || setsCanaryCookie) {
+              throw new Error("The production origin must serve the stable app directly before deploying the canary Preview.");
+            }
+            await response.body?.cancel();
+          }
+          JS
+
+      - run: npm ci
+      - run: npm audit --audit-level=moderate
+      - run: npx vitest run --coverage
+      - run: npm run lint
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm install --global vercel@65.17.0
+
+      - name: Pull canary Preview settings
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          : "${VERCEL_ORG_ID:?Set the canary environment variable VERCEL_ORG_ID}"
+          : "${VERCEL_PROJECT_ID:?Set the canary environment variable VERCEL_PROJECT_ID}"
+          : "${VERCEL_TOKEN:?Set the canary environment secret VERCEL_TOKEN}"
+          vercel pull --yes --environment=preview --git-branch=canary
+
+      - run: vercel build
+
+      - name: Deploy a Canary Preview
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          url="$(vercel deploy --prebuilt)"
+          DEPLOYMENT_URL="$url" node --input-type=module -e '
+            const value = process.env.DEPLOYMENT_URL;
+            const url = new URL(value);
+            if (url.protocol !== "https:" || url.origin !== value || !url.hostname.endsWith(".vercel.app") ||
+              url.hostname === "blood-pressure-react.vercel.app") throw new Error("Expected a Vercel Preview URL");
+          '
+          printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+          printf 'Canary Preview: %s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test the Canary Preview
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ steps.deploy.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: npx playwright test e2e/canary.pw.ts e2e/canary-sticky-sessions.pw.ts e2e/canary-distribution.pw.ts
