@@ -1,9 +1,10 @@
 {
   "git": {
-  "deploymentEnabled": {
-    "main": false
-  }
-},
+    "deploymentEnabled": {
+      "main": false,
+      "qa": false
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
