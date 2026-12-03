@@ -36,4 +36,7 @@ test("New visitors receive approximately 90/10 canary allocation", async ({
   console.log(`Canary: ${canaryCount} visitors (${canaryPercentage}%)`);
 
   expect(stableCount + canaryCount).toBe(totalVisitors);
+  // Allow for sampling variation around the configured 10% split.
+  expect(canaryPercentage).toBeGreaterThanOrEqual(3);
+  expect(canaryPercentage).toBeLessThanOrEqual(18);
 });
