@@ -162,13 +162,51 @@ jobs:
     env:
       ZAP_AUTH_HEADER: x-vercel-protection-bypass
       ZAP_AUTH_HEADER_VALUE: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      ZAP_AUTH_HEADER_SITE: ${{ needs.deploy-qa.outputs.url }}
+      QA_URL: ${{ needs.deploy-qa.outputs.url }}
 
     steps:
       - uses: actions/checkout@v7
 
+      - name: Verify QA calculator access before ZAP
+        id: zap-target
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+
+          const secret = process.env.ZAP_AUTH_HEADER_VALUE;
+          if (!secret) {
+            console.error('The Vercel automation bypass secret is unavailable.');
+            process.exit(1);
+          }
+
+          try {
+            const url = new URL(process.env.QA_URL);
+            if (url.protocol !== 'https:' || !url.hostname.endsWith('.vercel.app') ||
+                url.username || url.password) {
+              throw new Error();
+            }
+            const response = await fetch(url, {
+              headers: { [process.env.ZAP_AUTH_HEADER]: secret },
+              redirect: 'manual',
+              signal: AbortSignal.timeout(15000),
+            });
+            const html = response.status === 200 ? await response.text() : '';
+            if (!html.includes('<title>bp-master-react</title>') ||
+                !html.includes('<div id="root"></div>')) {
+              console.error(`QA did not serve the calculator (HTTP ${response.status}).`);
+              process.exit(1);
+            }
+            appendFileSync(process.env.GITHUB_OUTPUT, `hostname=${url.hostname}\n`);
+          } catch {
+            console.error('Unable to verify the protected QA calculator.');
+            process.exit(1);
+          }
+          JS
+
       - name: OWASP ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.15.0
+        env:
+          ZAP_AUTH_HEADER_SITE: ${{ steps.zap-target.outputs.hostname }}
         with:
           target: ${{ needs.deploy-qa.outputs.url }}
           allow_issue_writing: false
