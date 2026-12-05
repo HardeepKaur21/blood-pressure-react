@@ -19,7 +19,7 @@ describe("App component", () => {
   it("displays the blood pressure calculator", () => {
     render(<App />);
 
-    expect(screen.getByText("BP Category Calculator :D")).toBeInTheDocument();
+    expect(screen.getByText("BP Category Calculator")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Submit" })).toBeInTheDocument();
   });
   it("displays the footer", () => {
