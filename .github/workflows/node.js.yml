@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main", "qa"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "qa"]
 
 permissions:
   contents: read
@@ -20,6 +20,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+
+      - name: Keep canary code out of QA and production
+        run: |
+          if [[ -f middleware.ts ]] || compgen -G 'e2e/canary*.pw.ts' > /dev/null || grep -qi '#747678' src/components/Form.css; then
+            echo 'Canary routing, styling and tests belong on the canary branch.'
+            exit 1
+          fi
 
       - name: Use Node.js
         uses: actions/setup-node@v7
@@ -155,41 +162,53 @@ jobs:
     env:
       ZAP_AUTH_HEADER: x-vercel-protection-bypass
       ZAP_AUTH_HEADER_VALUE: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      ZAP_AUTH_HEADER_SITE: ${{ needs.deploy-qa.outputs.url }}
+      QA_URL: ${{ needs.deploy-qa.outputs.url }}
 
     steps:
       - uses: actions/checkout@v7
 
+      - name: Verify QA calculator access before ZAP
+        id: zap-target
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+
+          const secret = process.env.ZAP_AUTH_HEADER_VALUE;
+          if (!secret) {
+            console.error('The Vercel automation bypass secret is unavailable.');
+            process.exit(1);
+          }
+
+          try {
+            const url = new URL(process.env.QA_URL);
+            if (url.protocol !== 'https:' || !url.hostname.endsWith('.vercel.app') ||
+                url.username || url.password) {
+              throw new Error();
+            }
+            const response = await fetch(url, {
+              headers: { [process.env.ZAP_AUTH_HEADER]: secret },
+              redirect: 'manual',
+              signal: AbortSignal.timeout(15000),
+            });
+            const html = response.status === 200 ? await response.text() : '';
+            if (!html.includes('<title>bp-master-react</title>') ||
+                !html.includes('<div id="root"></div>')) {
+              console.error(`QA did not serve the calculator (HTTP ${response.status}).`);
+              process.exit(1);
+            }
+            appendFileSync(process.env.GITHUB_OUTPUT, `hostname=${url.hostname}\n`);
+          } catch {
+            console.error('Unable to verify the protected QA calculator.');
+            process.exit(1);
+          }
+          JS
+
       - name: OWASP ZAP Baseline Scan
         uses: zaproxy/action-baseline@v0.15.0
+        env:
+          ZAP_AUTH_HEADER_SITE: ${{ steps.zap-target.outputs.hostname }}
         with:
           target: ${{ needs.deploy-qa.outputs.url }}
           allow_issue_writing: false
           fail_action: false
           artifact_name: zap-security-report
-
-  #prod
-  deploy-vercel:
-    needs: build
-    if: ${{ false }}
-    runs-on: ubuntu-latest
-    environment: production
-
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-
-      - run: npm install --global vercel@65.17.0
-      - run: vercel pull --yes --environment=production
-      - run: vercel build --prod
-      - run: vercel deploy --prebuilt --prod
