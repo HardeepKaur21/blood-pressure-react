@@ -32,7 +32,7 @@ function Form() {
   return (
     <>
       <form onSubmit={handleSubmit}>
-        <h1>BP Category Calculator</h1>
+        <h1>BP Category Calculator :D</h1>
         <hr />
         <InputFields setSystolic={setSystolic} setDiastolic={setDiastolic} />
         <button
