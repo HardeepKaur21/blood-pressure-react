@@ -5,6 +5,7 @@ provider "registry.terraform.io/vercel/vercel" {
   version     = "5.27.1"
   constraints = "~> 5.0"
   hashes = [
+    "h1:Lk/dZlwhK/tQlmv7qx3tC+KLUANJnAkcKzliXEqUzOo=",
     "h1:Yd7NwWlqZ8aU0sC8uq3EGbA/Nl+bJrH8h0UU7D34osY=",
     "zh:03aebb1cde6446feba4c176e3869d372507afd7c787877e9bfc0d341d6176ff5",
     "zh:3818f6fde1a631f43832e09ec9baba925be0c98ec0dd564e43a2b95d148a7b40",

@@ -10,24 +10,32 @@ terraform {
 }
 
 provider "vercel" {
+  team = var.vercel_team_id
 }
 
-
-
-data "vercel_project" "blood_pressure" {
-  name = "blood-pressure-react"
+variable "vercel_team_id" {
+  type = string
 }
 
+variable "link_github" {
+  type    = bool
+  default = false
+}
 
 resource "vercel_project" "blood_pressure" {
-  name      = "blood-pressure-react"
-  framework = "vite"
-    
-    git_repository = {
-        type = "github"
-        repo = "HardeepKaur21/blood-pressure-react"
-        production_branch = "main"
-    }
+  name         = "blood-pressure-react"
+  framework    = "vite"
+  node_version = "26.x"
+
+  git_repository = var.link_github ? {
+    type              = "github"
+    repo              = "HardeepKaur21/blood-pressure-react"
+    production_branch = "main"
+  } : null
+
+  vercel_authentication = {
+    deployment_type = "standard_protection_new"
+  }
 
   lifecycle {
     prevent_destroy = true
@@ -36,6 +44,7 @@ resource "vercel_project" "blood_pressure" {
       auto_assign_custom_domains,
       build_machine_type,
       git_provider_options,
+      git_repository,
       resource_config,
       serverless_function_region
     ]
@@ -54,3 +63,6 @@ resource "vercel_project_environment_variable" "deployment_stage" {
   sensitive = false
 }
 
+output "vercel_project_id" {
+  value = vercel_project.blood_pressure.id
+}
