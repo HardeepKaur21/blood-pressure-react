@@ -2,16 +2,12 @@ import { useState } from "react";
 import InputFields from "./InputFields";
 import { faro } from "@grafana/faro-react";
 import { calculateResult } from "../utils/calculateResult";
-import Chart from "./Chart";
 import "./Form.css";
 
 function Form() {
   const [systolic, setSystolic] = useState("");
   const [diastolic, setDiastolic] = useState("");
   const [result, setResult] = useState("");
-  const [reading, setReading] = useState<{ sys: number; dia: number } | null>(
-    null,
-  );
   const [errorMessage, setErrorMessage] = useState(false);
 
   function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
@@ -23,7 +19,6 @@ function Form() {
     if (sys >= 70 && sys <= 190 && sys > dia && dia >= 40 && dia <= 100) {
       const category = calculateResult(sys, dia);
       setResult(category);
-      setReading({ sys, dia });
 
       faro.api?.pushEvent("calculator_submitted", {
         category: category,
@@ -31,7 +26,6 @@ function Form() {
     } else {
       setErrorMessage(true);
       faro.api?.pushEvent("calculator_validation_error");
-      setReading(null);
     }
   }
 
@@ -50,7 +44,6 @@ function Form() {
         {!errorMessage && <div id="result">{result}</div>}
         {errorMessage && <div className="error">Invalid Input</div>}
       </form>
-      {reading && <Chart sys={reading.sys} dia={reading.dia} />}
     </>
   );
 }
