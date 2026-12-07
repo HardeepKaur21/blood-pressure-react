@@ -1,0 +1,4 @@
+10015	INFO	(Public HTML contains no readings or account data.)
+10049	INFO	(Public assets and crawler paths have different cache policies.)
+10050	INFO	(Cache hits are for public HTML and static assets.)
+10109	INFO	(Identifies a modern web app without reporting a vulnerability.)

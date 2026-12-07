@@ -1,4 +1,4 @@
-name: CI pipeline
+name: CICD pipeline
 
 on:
   push:
@@ -12,6 +12,7 @@ permissions:
 jobs:
   #ci
   build:
+    name: build and test
     runs-on: ubuntu-latest
 
     strategy:
@@ -42,6 +43,7 @@ jobs:
 
   #qa
   deploy-qa:
+    name: deploy to qa
     needs: build
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/qa')
     runs-on: ubuntu-latest
@@ -76,6 +78,7 @@ jobs:
 
   #e2e tests
   e2e-tests:
+    name: e2e tests
     needs: deploy-qa
     runs-on: ubuntu-latest
 
@@ -97,6 +100,7 @@ jobs:
 
   #performance
   performance-tests:
+    name: performance tests
     needs: [deploy-qa, e2e-tests]
     runs-on: ubuntu-latest
 
@@ -153,6 +157,7 @@ jobs:
 
   #automated secutiry checks
   security-tests:
+    name: security tests
     needs: [deploy-qa, e2e-tests]
     runs-on: ubuntu-latest
 
@@ -211,10 +216,12 @@ jobs:
           target: ${{ needs.deploy-qa.outputs.url }}
           allow_issue_writing: false
           fail_action: true
+          rules_file_name: .zap/rules.tsv
           artifact_name: zap-security-report
 
   #prod
   release-production:
+    name: release to production
     needs: [build, deploy-qa, e2e-tests, performance-tests, security-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_RELEASE == 'true'
     uses: ./.github/workflows/production.yml
