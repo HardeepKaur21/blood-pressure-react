@@ -216,7 +216,7 @@ jobs:
           target: ${{ needs.deploy-qa.outputs.url }}
           allow_issue_writing: false
           fail_action: true
-          rules_file_name: .zap/rules.tsv
+          cmd_options: '-c .zap/rules.tsv'
           artifact_name: zap-security-report
 
   #prod
