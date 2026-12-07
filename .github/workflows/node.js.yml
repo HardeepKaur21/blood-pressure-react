@@ -43,7 +43,7 @@ jobs:
   #qa
   deploy-qa:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/qa'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/qa')
     runs-on: ubuntu-latest
     environment: qa
 
@@ -65,13 +65,13 @@ jobs:
           node-version: 24.x
 
       - run: npm install --global vercel@65.17.0
-      - run: vercel pull --yes --environment=preview --git-branch=qa
+      - run: vercel pull --yes --environment=preview --git-branch="$GITHUB_REF_NAME"
       - run: vercel build
 
       - name: Deploy to Vercel QA
         id: deploy
         run: |
-          URL=$(vercel deploy --prebuilt)
+          URL=$(vercel deploy --prebuilt --environment=preview)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
   #e2e tests
@@ -210,5 +210,15 @@ jobs:
         with:
           target: ${{ needs.deploy-qa.outputs.url }}
           allow_issue_writing: false
-          fail_action: false
+          fail_action: true
           artifact_name: zap-security-report
+
+  #prod
+  release-production:
+    needs: [build, deploy-qa, e2e-tests, performance-tests, security-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_RELEASE == 'true'
+    uses: ./.github/workflows/production.yml
+    secrets:
+      # Only the protected production environment supplies this value.
+      VERCEL_PRODUCTION_TOKEN: ${{ '' }}
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}

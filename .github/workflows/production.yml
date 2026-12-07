@@ -1,7 +1,12 @@
 name: Production Deployment and Rollback
 
 on:
-  workflow_dispatch:
+  workflow_call:
+    secrets:
+      VERCEL_PRODUCTION_TOKEN:
+        required: true
+      VERCEL_AUTOMATION_BYPASS_SECRET:
+        required: true
 
 permissions:
   contents: read
@@ -12,7 +17,7 @@ concurrency:
 
 jobs:
   deploy-production:
-    if: github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_RELEASE == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_PRODUCTION_RELEASE == 'true'
 
     runs-on: ubuntu-latest
     environment: production
@@ -28,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Node.js
@@ -39,15 +45,24 @@ jobs:
         run: npm install --global vercel@65.17.0
 
       - name: Pull production configuration
-        run: vercel pull --yes --environment=production
+        run: |
+          : "${VERCEL_TOKEN:?Set VERCEL_PRODUCTION_TOKEN in the production environment}"
+          vercel pull --yes --environment=production
 
       - name: Build production application
         run: vercel build --prod
 
       - name: Stage production deployment
         id: deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          MAIN_SHA=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$MAIN_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::main has moved since this commit was checked."
+            exit 1
+          fi
           URL=$(vercel deploy --prebuilt --prod --skip-domain)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Staged production deployment: $URL"
@@ -71,7 +86,14 @@ jobs:
         id: promote
         env:
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.url }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          MAIN_SHA=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$MAIN_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::main has moved since this commit was checked."
+            exit 1
+          fi
           vercel promote "$DEPLOYMENT_URL" --yes
 
       - name: Verify live production
