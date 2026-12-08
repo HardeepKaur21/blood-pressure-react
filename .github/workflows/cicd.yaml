@@ -376,6 +376,4 @@ jobs:
       vars.ENABLE_PRODUCTION_RELEASE == 'true' && needs.deploy-qa.outputs.project_id == vars.VERCEL_PROJECT_ID
     uses: ./.github/workflows/production.yml
     secrets:
-      # Only the protected production environment supplies this value.
-      VERCEL_PRODUCTION_TOKEN: ${{ '' }}
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}

@@ -3,8 +3,6 @@ name: deploy
 on:
   workflow_call:
     secrets:
-      VERCEL_PRODUCTION_TOKEN:
-        required: true
       VERCEL_AUTOMATION_BYPASS_SECRET:
         required: true
 
