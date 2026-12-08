@@ -375,5 +375,4 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.ENABLE_PRODUCTION_RELEASE == 'true' && needs.deploy-qa.outputs.project_id == vars.VERCEL_PROJECT_ID
     uses: ./.github/workflows/production.yml
-    secrets:
-      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    secrets: inherit
