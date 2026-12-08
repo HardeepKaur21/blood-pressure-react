@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: ["main", "qa"]
   schedule:
-    - cron: '17 * * * *'
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -365,12 +365,12 @@ jobs:
           target: ${{ needs.deploy-qa.outputs.url }}
           allow_issue_writing: false
           fail_action: true
-          cmd_options: '-c .zap/rules.tsv'
+          cmd_options: "-c .zap/rules.tsv"
           artifact_name: zap-security-report
 
   #prod
   release-production:
-    name: release to production
+    name: production
     needs: [build, deploy-qa, e2e-tests, performance-tests, security-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.ENABLE_PRODUCTION_RELEASE == 'true' && needs.deploy-qa.outputs.project_id == vars.VERCEL_PROJECT_ID
